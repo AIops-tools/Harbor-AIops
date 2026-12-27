@@ -9,11 +9,11 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 import httpx
-from mcp.server import MCPServer
 
 from harbor_aiops import __version__
 from harbor_aiops.connection import ConnectionManager, HarborApiError, HarborWriteUncertainError
 from harbor_aiops.governance import mark_unknown, sanitize
+from harbor_aiops.mcp_server._protocol import OutcomeMCPServer
 from harbor_aiops.secretstore import SecretStoreError
 
 logger = logging.getLogger(__name__)
@@ -65,7 +65,7 @@ def tool_errors(shape: str = "dict") -> Callable:
     return decorator
 
 
-mcp = MCPServer(
+mcp = OutcomeMCPServer(
     "harbor-aiops",
     version=__version__,
     instructions=(
