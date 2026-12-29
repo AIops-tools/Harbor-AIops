@@ -270,7 +270,7 @@ def test_all_transports_reject_paths_outside_the_api(bad):
     with pytest.raises(ValueError):
         conn.write("POST", bad, expected_status=201)
     with pytest.raises(ValueError):
-        conn.list("/projects", 0)
+        conn.list("/projects", limit=0)
 
 
 def test_missing_secret_and_explicit_environment_fallback(monkeypatch):
@@ -282,3 +282,64 @@ def test_missing_secret_and_explicit_environment_fallback(monkeypatch):
         _ = TargetConfig(**TARGET).password
     monkeypatch.setenv("HARBOR_LAB_PASSWORD", "test")
     assert TargetConfig(**TARGET).password == "test"
+
+
+@pytest.mark.parametrize("command", ["scan-artifact", "create-tag", "delete-tag"])
+def test_previews_and_cancel_cannot_mutate_registry(command, monkeypatch, tmp_path):
+    import httpx
+    from typer.testing import CliRunner
+
+    from harbor_aiops.cli import app
+    from harbor_aiops.governance.audit import reset_engine
+    from harbor_aiops.mcp_server.tools import writes
+
+    seen = []
+
+    def handler(req):
+        seen.append(req.method)
+        assert req.method == "GET"
+        if req.url.path.endswith("/tags"):
+            tags = [{"name": "stable", "immutable": False}] if command == "delete-tag" else []
+            return httpx.Response(200, json=tags)
+        assert req.url.path.endswith(("/v1", "/stable"))
+        return httpx.Response(200, json={"digest": "sha256:xyz"})
+
+    monkeypatch.setenv("HARBOR_AIOPS_HOME", str(tmp_path))
+    monkeypatch.setattr(writes, "_get_connection", lambda target=None: _conn(handler))
+    reset_engine()
+    try:
+        args = [command, "p", "r", "v1"]
+        if command != "scan-artifact":
+            args.append("stable")
+        result = CliRunner().invoke(app, [*args, "--dry-run"])
+        assert result.exit_code == 0 and "dryRun" in result.output, result.output
+        assert set(seen) == {"GET"}
+        count = len(seen)
+        assert CliRunner().invoke(app, args, input="y\nn\n").exit_code != 0
+        assert len(seen) == count
+    finally:
+        reset_engine()
+
+
+@pytest.mark.parametrize(
+    "operation,expected", [("GET", "HarborApiError"), ("POST", "HarborWriteUncertainError")]
+)
+@pytest.mark.parametrize("error", ["ReadTimeout", "ConnectTimeout", "ConnectError", "ReadError"])
+def test_transport_failure_semantics(operation, expected, error):
+    import httpx
+
+    from harbor_aiops.connection import HarborApiError
+
+    def fail(req):
+        assert req.method == operation
+        raise getattr(httpx, error)("failure")
+
+    conn = _conn(fail)
+    with pytest.raises(HarborApiError) as result:
+        if operation == "GET":
+            conn.get("/projects")
+        else:
+            conn.write("POST", "/projects", expected_status=201)
+    assert type(result.value).__name__ == (
+        "HarborApiError" if error.startswith("Connect") else expected
+    )
