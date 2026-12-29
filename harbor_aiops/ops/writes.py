@@ -88,6 +88,8 @@ def delete_tag(
     if tagged.get("digest") != digest:
         raise ValueError("Tag resolves to a different artifact; refusing deletion.")
     listed = registry.tags(conn, project, repository, digest, limit=500)
+    if listed["truncated"]:
+        raise ValueError("Tag list is truncated; cannot prove a unique match.")
     matching = [item for item in listed["items"] if isinstance(item, dict)
                 and item.get("name") == tag]
     if len(matching) != 1:

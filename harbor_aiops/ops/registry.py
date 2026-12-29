@@ -33,8 +33,6 @@ def immutable_rules(conn: HarborConnection, name: str, limit: int = 50) -> dict:
 
 def robot_accounts(conn: HarborConnection, limit: int = 50) -> dict:
     result = conn.list("/robots", limit=limit)
-    if any(not isinstance(item, dict) for item in result["items"]):
-        raise ValueError("Harbor robot account list contained a non-object.")
     result["items"] = [
         {**item, **({"secret": "[REDACTED]"} if "secret" in item else {})}
         for item in result["items"]
@@ -165,6 +163,8 @@ def health(conn: HarborConnection) -> dict:
     value = conn.get("/health")
     if not isinstance(value, dict):
         raise ValueError("Harbor /health did not return an object.")
+    if value.get("status") not in ("healthy", "unhealthy"):
+        raise ValueError("Missing or unrecognized Harbor health status.")
     return value
 
 
@@ -221,10 +221,15 @@ def diagnosis(conn: HarborConnection, limit: int = 20) -> dict:
         except Exception as exc:  # noqa: BLE001 — report partial probe failure
             probes[name] = {"data": None, "error": f"{type(exc).__name__}: {exc}"}
     failed = [name for name, probe in probes.items() if probe["error"] is not None]
+    truncated = [
+        name for name in ("garbageCollection", "replication")
+        if (probes[name]["data"] or {}).get("truncated")
+    ]
     return {
         "probes": probes,
+        "truncatedProbes": truncated,
         "failedProbes": failed,
-        "complete": not failed,
+        "complete": not failed and not truncated,
         "note": "A failing probe means unknown status for that area, not an empty result.",
     }
 

@@ -11,7 +11,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "harbor-aiops==0.2.3",
+        "harbor-aiops==0.2.4",
         "harbor-aiops-mcp"
       ]
     }

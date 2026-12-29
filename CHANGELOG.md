@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.4 — 2026-12-29
+
+- Reject redirects, partial HTTP bodies, malformed list rows and missing health status. Disclose capped diagnostic inputs and refuse tag deletion on incomplete listings. Expand paging, post-check and configuration coverage.
+
 ## v0.2.3 — 2026-12-29
 
 - Add bounded `secret set --stdin` input, retain hidden prompts and legacy `--value` compatibility, and warn about command-line exposure on stderr. Reject invalid or conflicting stdin before unlocking the credential store.

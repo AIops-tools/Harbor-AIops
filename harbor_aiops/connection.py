@@ -71,7 +71,7 @@ class HarborConnection:
             raise HarborApiError(
                 f"Harbor request failed: {type(exc).__name__}; check network and TLS."
             ) from exc
-        if response.status_code >= 400:
+        if response.status_code != 200:
             reason = {
                 401: "credentials rejected",
                 403: "account lacks permission",
@@ -119,7 +119,7 @@ class HarborConnection:
             raise ValueError("Invalid Harbor log path.")
         try:
             with self._client.stream("GET", path.lstrip("/")) as response:
-                if response.status_code >= 400:
+                if response.status_code != 200:
                     raise HarborApiError(
                         f"Harbor rejected log GET {path} ({response.status_code}).",
                         response.status_code,
@@ -155,6 +155,8 @@ class HarborConnection:
                 )
             if len(batch) > size:
                 raise HarborApiError(f"Harbor returned more than page_size={size} for {path}.")
+            if not all(isinstance(item, dict) for item in batch):
+                raise ValueError("Harbor list contained a non-object.")
             items.extend(batch)
             if len(batch) < size:
                 break

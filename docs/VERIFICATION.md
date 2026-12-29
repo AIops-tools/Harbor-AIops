@@ -1,5 +1,13 @@
 # Verification — Harbor AIops
 
+## Response integrity — v0.2.4 (2026-12-29)
+
+Reject redirects, partial HTTP bodies, malformed list rows and missing health status. Disclose capped diagnostic inputs and refuse tag deletion on incomplete listings. Expand paging, post-check and configuration coverage.
+
+Local regressions in `tests/test_response_integrity.py` exercise HTTPX response decoding with a mock transport. No new live deployment verification is claimed. These checks cover the tested paths and do not validate every upstream response schema.
+
+References include [Harbor v2 OpenAPI](https://github.com/goharbor/harbor/blob/main/api/v2.0/swagger.yaml). The decision to require data for a JSON read is a client contract.
+
 ## Source-backed API surface
 
 The Harbor [v2.0 Swagger schema](https://github.com/goharbor/harbor/blob/main/api/v2.0/swagger.yaml), checked 2026-11-04, defines the project/repository/artifact/tag, quota, GC, replication, retention and project-log paths used here, plus `/statistics`, project members, immutable-tag rules, robot accounts, labels, both scan-metrics endpoints and artifact scan logs. It explicitly requires a slash in a `repository_name` path argument to be encoded twice. GC, replication-task and retention-task logs produce `text/plain`. Artifact scan is `POST .../scan` with HTTP 202; tag creation is `POST .../tags` with HTTP 201. The schema defines exact tag deletion as `DELETE .../tags/{tag_name}` with HTTP 200. Collection responses use `page` and `page_size`; the implementation reads an extra row to measure truncation.
