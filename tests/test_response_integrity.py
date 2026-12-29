@@ -343,3 +343,64 @@ def test_transport_failure_semantics(operation, expected, error):
     assert type(result.value).__name__ == (
         "HarborApiError" if error.startswith("Connect") else expected
     )
+
+
+@pytest.mark.parametrize(
+    "name,args,path",
+    [
+        ("project", ("app",), "/projects/app"),
+        ("project_summary", ("app",), "/projects/app/summary"),
+        (
+            "vulnerabilities",
+            ("p", "r", "tag"),
+            "/projects/p/repositories/r/artifacts/tag/additions/vulnerabilities",
+        ),
+        ("replication_policy", (4,), "/replication/policies/4"),
+        ("replication_execution", (2,), "/replication/executions/2"),
+        ("retention_policy", (1,), "/retentions/1"),
+        ("gc_execution", (3,), "/system/gc/3"),
+        ("retention_tasks", (1, 2), "/retentions/1/executions/2/tasks"),
+        ("retention_executions", (1,), "/retentions/1/executions"),
+        ("replication_tasks", (3,), "/replication/executions/3/tasks"),
+        ("replication_task_log", (3, 4), "/replication/executions/3/tasks/4/log"),
+        ("retention_task_log", (1, 2, 3), "/retentions/1/executions/2/tasks/3"),
+    ],
+)
+def test_authorized_registry_reads_preserve_real_results(name, args, path):
+    import httpx
+
+    from harbor_aiops.ops import registry
+
+    payload = {"id": 1}
+    is_list = name.endswith(("_tasks", "_executions"))
+
+    def handler(req):
+        assert req.method == "GET" and req.url.path == "/api/v2.0" + path
+        if name.endswith("_log"):
+            return httpx.Response(200, text="finished")
+        return httpx.Response(200, json=[payload] if is_list else payload)
+
+    data = getattr(registry, name)(_conn(handler), *args)
+    if name.endswith("_log"):
+        assert data == {"text": "finished", "truncated": False}
+    elif is_list:
+        assert data["items"] == [payload] and data["truncated"] is False
+    else:
+        assert data == payload
+
+
+@pytest.mark.parametrize("names", [[], ["stable", "stable"]])
+def test_delete_requires_a_unique_tag(names):
+    import httpx
+
+    from harbor_aiops.ops import writes
+
+    def handler(req):
+        assert req.method == "GET"
+        if req.url.path.endswith("/tags"):
+            return httpx.Response(200, json=[{"name": n, "immutable": False} for n in names])
+        assert req.url.path.endswith(("/v1", "/stable"))
+        return httpx.Response(200, json={"digest": "sha256:abc"})
+
+    with pytest.raises(ValueError, match="exactly one"):
+        writes.delete_tag(_conn(handler), "p", "r", "v1", "stable")
